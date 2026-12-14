@@ -2,6 +2,27 @@ import ServiceManagement
 import SwiftUI
 
 struct PanelView: View {
+    let monitor: SystemMonitor
+    let switcher: WiFiSwitcher
+
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.system
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            PanelContent(monitor: monitor, switcher: switcher)
+            Divider()
+            PanelFooter()
+        }
+        .padding(16)
+        .frame(width: 310)
+        .typesetForAppLanguage()
+        .id(language) // rebuilds every text as soon as the language changes
+    }
+}
+
+/// Observes live system updates separately from `PanelFooter` so periodic refreshes do not
+/// rebuild the Customize menu and dismiss its open submenus.
+private struct PanelContent: View {
     @ObservedObject var monitor: SystemMonitor
     let switcher: WiFiSwitcher
 
@@ -9,40 +30,30 @@ struct PanelView: View {
     @AppStorage("showStorage") private var showStorage = true
     @AppStorage("showCPU") private var showCPU = true
     @AppStorage("showStatus") private var showStatus = true
-
-    @AppStorage(Island.positionKey) private var islandPosition = IslandPosition.sides
-
-    @AppStorage(MeterStyle.key) private var meterStyle = MeterStyle.both
     @AppStorage("expandOutputs") private var expandOutputs = false
-
-    @AppStorage(AppLanguage.key) private var language = AppLanguage.system
 
     private var s: Snapshot { monitor.snapshot }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if showMemory {
-                UsageRow(icon: "memorychip", title: tr("Memory", "内存"), fraction: s.memory.fraction,
-                         detail: usageText(s.memory, style: .memory))
+        if showMemory || showStorage || showCPU || showStatus {
+            VStack(alignment: .leading, spacing: 14) {
+                if showMemory {
+                    UsageRow(icon: "memorychip", title: tr("Memory", "内存"), fraction: s.memory.fraction,
+                             detail: usageText(s.memory, style: .memory))
+                }
+                if showStorage {
+                    UsageRow(icon: "internaldrive", title: tr("Storage", "储存空间"), fraction: s.storage.fraction,
+                             detail: usageText(s.storage, style: .file))
+                }
+                if showCPU {
+                    UsageRow(icon: "cpu", title: "CPU", fraction: s.cpu, detail: nil)
+                }
+                if showStatus {
+                    if showMemory || showStorage || showCPU { Divider() }
+                    statusRows
+                }
             }
-            if showStorage {
-                UsageRow(icon: "internaldrive", title: tr("Storage", "储存空间"), fraction: s.storage.fraction,
-                         detail: usageText(s.storage, style: .file))
-            }
-            if showCPU {
-                UsageRow(icon: "cpu", title: "CPU", fraction: s.cpu, detail: nil)
-            }
-            if showStatus {
-                if showMemory || showStorage || showCPU { Divider() }
-                statusRows
-            }
-            Divider()
-            footer
         }
-        .padding(16)
-        .frame(width: 310)
-        .typesetForAppLanguage()
-        .id(language) // rebuilds every text as soon as the language changes
     }
 
     @ViewBuilder private var statusRows: some View {
@@ -105,7 +116,35 @@ struct PanelView: View {
         .buttonStyle(.plain)
     }
 
-    private var footer: some View {
+    private func batteryDetail(_ b: Battery) -> String {
+        let time = b.minutesLeft.map { $0 >= 60 ? tr("\($0 / 60) h \($0 % 60) min", "\($0 / 60) 小时 \($0 % 60) 分钟") : tr("\($0) min", "\($0) 分钟") }
+        if b.isCharging { return tr("Charging", "正在充电") + (time.map { tr(" · \($0) until full", " · \($0)后充满") } ?? "") }
+        if b.isPluggedIn {
+            return b.level >= 0.995 ? tr("Fully charged · Using power adapter", "已充满 · 正在使用电源适配器")
+                : tr("Using power adapter · Charging on hold at \(percent(b.level))",
+                     "正在使用电源适配器 · 已在 \(percent(b.level)) 暂停充电")
+        }
+        return (b.isLowPowerMode ? tr("Low Power Mode", "低电量模式") : tr("On battery", "正在使用电池"))
+            + (time.map { tr(" · \($0) left", " · 剩余 \($0)") } ?? "")
+    }
+
+    private func usageText(_ u: Usage, style: ByteCountFormatter.CountStyle) -> String {
+        let used = ByteCountFormatter.string(fromByteCount: Int64(u.used), countStyle: style)
+        let total = ByteCountFormatter.string(fromByteCount: Int64(u.total), countStyle: style)
+        return tr("\(used) of \(total) used", "已用 \(used)，共 \(total)")
+    }
+}
+
+private struct PanelFooter: View {
+    @AppStorage("showMemory") private var showMemory = true
+    @AppStorage("showStorage") private var showStorage = true
+    @AppStorage("showCPU") private var showCPU = true
+    @AppStorage("showStatus") private var showStatus = true
+    @AppStorage(Island.positionKey) private var islandPosition = IslandPosition.sides
+    @AppStorage(MeterStyle.key) private var meterStyle = MeterStyle.both
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.system
+
+    var body: some View {
         HStack {
             Menu(tr("Customize", "自定")) {
                 Toggle(tr("Memory", "内存"), isOn: $showMemory)
@@ -140,24 +179,6 @@ struct PanelView: View {
             Button(tr("Quit", "退出")) { NSApp.terminate(nil) }.buttonStyle(.plain)
         }
         .foregroundStyle(.secondary)
-    }
-
-    private func batteryDetail(_ b: Battery) -> String {
-        let time = b.minutesLeft.map { $0 >= 60 ? tr("\($0 / 60) h \($0 % 60) min", "\($0 / 60) 小时 \($0 % 60) 分钟") : tr("\($0) min", "\($0) 分钟") }
-        if b.isCharging { return tr("Charging", "正在充电") + (time.map { tr(" · \($0) until full", " · \($0)后充满") } ?? "") }
-        if b.isPluggedIn {
-            return b.level >= 0.995 ? tr("Fully charged · Using power adapter", "已充满 · 正在使用电源适配器")
-                : tr("Using power adapter · Charging on hold at \(percent(b.level))",
-                     "正在使用电源适配器 · 已在 \(percent(b.level)) 暂停充电")
-        }
-        return (b.isLowPowerMode ? tr("Low Power Mode", "低电量模式") : tr("On battery", "正在使用电池"))
-            + (time.map { tr(" · \($0) left", " · 剩余 \($0)") } ?? "")
-    }
-
-    private func usageText(_ u: Usage, style: ByteCountFormatter.CountStyle) -> String {
-        let used = ByteCountFormatter.string(fromByteCount: Int64(u.used), countStyle: style)
-        let total = ByteCountFormatter.string(fromByteCount: Int64(u.total), countStyle: style)
-        return tr("\(used) of \(total) used", "已用 \(used)，共 \(total)")
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {
