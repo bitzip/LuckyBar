@@ -9,6 +9,9 @@ struct DeviceFlash {
 
 /// Ring = battery, center = Wi-Fi, four bottom dots = volume.
 enum StatusIcon {
+    static let showPowerKey = "showBatteryPower"
+    static var showsPower: Bool { UserDefaults.standard.bool(forKey: showPowerKey) }
+
     /// Size in the menu bar, in points. Change this to resize the whole icon.
     static let displaySize: CGFloat = 24
     /// The drawing code below uses a 20 x 20 grid.
@@ -22,7 +25,7 @@ enum StatusIcon {
     private static let dim: CGFloat = 0.28
 
     static func image(for s: Snapshot, flash: DeviceFlash? = nil, reservedWidth: CGFloat = 0,
-                      launch: LaunchAnimation? = nil) -> NSImage {
+                      launch: LaunchAnimation? = nil, showPower: Bool = StatusIcon.showsPower) -> NSImage {
         let tint = ringTint(s.battery)
         let isTinted = tint != nil || flash != nil
         let size = NSSize(width: displaySize + reservedWidth, height: displaySize)
@@ -31,7 +34,7 @@ enum StatusIcon {
             // A template image only needs alpha; with a tint, labelColor follows the menu bar's appearance.
             let ink: NSColor = isTinted ? .labelColor : .black
             drawBattery(s.battery, ink: ink, tint: tint ?? ink, launch: launch)
-            drawPower(s.battery, ink: ink, amount: launch?.power ?? 1)
+            if showPower { drawPower(s.battery, ink: ink, amount: launch?.power ?? 1) }
             if let flash, let context = NSGraphicsContext.current?.cgContext {
                 context.saveGState()
                 context.setAlpha(1 - flash.amount)

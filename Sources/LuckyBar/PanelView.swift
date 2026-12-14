@@ -142,6 +142,7 @@ private struct PanelFooter: View {
     @AppStorage("showStatus") private var showStatus = true
     @AppStorage(Island.positionKey) private var islandPosition = IslandPosition.sides
     @AppStorage(MeterStyle.key) private var meterStyle = MeterStyle.both
+    @AppStorage(StatusIcon.showPowerKey) private var showBatteryPower = false
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system
 
     var body: some View {
@@ -163,6 +164,7 @@ private struct PanelFooter: View {
                     Text(tr("Below the Notch", "刘海下方")).tag(IslandPosition.below)
                     Text(tr("Off", "关闭")).tag(IslandPosition.off)
                 }
+                Toggle(tr("Show Battery Percentage and Icon", "显示电量百分比和图标"), isOn: $showBatteryPower)
                 // Named in both languages so it can be found from either.
                 Picker(tr("Language (语言)", "语言 (Language)"), selection: $language) {
                     Text(tr("Same as System", "跟随系统")).tag(AppLanguage.system)
